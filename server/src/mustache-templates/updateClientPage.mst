@@ -186,6 +186,14 @@
                     </div>
                 </div>
 
+                <div class="form-group row justify-content-start row-no-gutters">
+                    <label for="signalEnabled" class="col-sm-3 col-form-label">Send alerts to the Brave Signal app?</label>
+                    <div class="col-sm-5">
+                        <input type="text" class="form-control" name="signalEnabled" value="{{signalEnabled}}" pattern="(true|false)" required>
+                        <small id="signalEnabledHelp" class="form-text text-muted">"true" or "false". Link this client to a site in Brave Signal first.</small>
+                    </div>
+                </div>
+
                 {{!Teams}}
                 <div class="form-group row justify-content-start row-no-gutters">
                     <label class="col-sm-3 col-form-label">Paste Alerts Channel URL</label>

@@ -93,6 +93,7 @@ function createClientFromRow(r) {
     r.teams_id,
     r.teams_alert_channel_id,
     r.teams_vital_channel_id,
+    r.signal_enabled,
   )
 }
 
@@ -391,6 +392,7 @@ async function clearAllTables(pgClient) {
       DELETE FROM clients_extension;
       DELETE FROM clients;
       DELETE FROM contacts;
+      DELETE FROM signal_outbox;
       `,
       [],
       pool,
@@ -554,6 +556,76 @@ async function updateClient(
     helpers.logError(`Error running the updateClient query: ${err.toString()}`)
     return null
   }
+}
+
+async function updateClientSignalEnabled(clientId, signalEnabled, pgClient) {
+  await helpers.runQuery(
+    'updateClientSignalEnabled',
+    `
+    UPDATE clients
+    SET signal_enabled = $2
+    WHERE client_id = $1
+    `,
+    [clientId, signalEnabled],
+    pool,
+    pgClient,
+  )
+}
+
+// The signal_outbox queries throw instead of returning null, so a failed insert rolls back the session change it belongs to.
+async function createSignalOutboxEvent(sessionId, payload, pgClient) {
+  await helpers.runQuery(
+    'createSignalOutboxEvent',
+    `
+    INSERT INTO signal_outbox (session_id, payload)
+    VALUES ($1, $2)
+    `,
+    [sessionId, payload],
+    pool,
+    pgClient,
+  )
+}
+
+// Claims events that are due. Each session's events are claimed one at a time, in order.
+async function claimSignalOutboxEvents() {
+  const results = await helpers.runQuery(
+    'claimSignalOutboxEvents',
+    `
+    UPDATE signal_outbox
+    SET attempts = attempts + 1, next_attempt_at = NOW() + make_interval(secs => LEAST(60, 5 * (attempts + 1)))
+    WHERE id IN (
+      SELECT id
+      FROM signal_outbox AS due
+      WHERE next_attempt_at <= NOW()
+      AND NOT EXISTS (SELECT 1 FROM signal_outbox AS earlier WHERE earlier.session_id = due.session_id AND earlier.id < due.id)
+      ORDER BY id
+      LIMIT 50
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING *
+    `,
+    [],
+    pool,
+  )
+  return results.rows
+}
+
+async function deleteSignalOutboxEvent(id) {
+  await helpers.runQuery('deleteSignalOutboxEvent', 'DELETE FROM signal_outbox WHERE id = $1', [id], pool)
+}
+
+async function deleteExpiredSignalOutboxEvents() {
+  const results = await helpers.runQuery(
+    'deleteExpiredSignalOutboxEvents',
+    `
+    DELETE FROM signal_outbox
+    WHERE created_at < NOW() - INTERVAL '1 hour'
+    RETURNING *
+    `,
+    [],
+    pool,
+  )
+  return results.rows
 }
 
 async function getClients(pgClient) {
@@ -2496,6 +2568,11 @@ module.exports = {
 
   createClient,
   updateClient,
+  updateClientSignalEnabled,
+  createSignalOutboxEvent,
+  claimSignalOutboxEvents,
+  deleteSignalOutboxEvent,
+  deleteExpiredSignalOutboxEvents,
   getClients,
   getActiveClients,
   getMergedClientsWithExtensions,

@@ -13,6 +13,7 @@ const db = require('./db/db')
 const { EVENT_TYPE, SESSION_STATUS, SERVICES } = require('./enums/index')
 const { cancelRemindersForSession } = require('./sensorEvents')
 const { resetMonitoring, resetStateToZero } = require('./particle')
+const signalOutbox = require('./signalOutbox')
 
 // ----------------------------------------------------------------------------------------------------------------------------
 // Helper Functions
@@ -121,7 +122,7 @@ async function handleRespondedViaAnotherService(client, device, session, respond
       await db.createEvent(session.sessionId, EVENT_TYPE.MSG_RECEIVED, respondedEvent.eventTypeDetails, data.responderPhoneNumber, pgClient)
 
       // send message to responder phone number
-      const twilioMessageKey = 'respondedViaTeams'
+      const twilioMessageKey = session.sessionRespondedVia === SERVICES.APP ? 'respondedViaApp' : 'respondedViaTeams'
       const textMessage = helpers.translateMessageKeyToMessage(twilioMessageKey, client, device)
       await twilioHelpers.sendMessageToPhoneNumbers(device.deviceTwilioNumber, data.responderPhoneNumber, textMessage)
 
@@ -132,7 +133,7 @@ async function handleRespondedViaAnotherService(client, device, session, respond
       await db.createTeamsEvent(session.sessionId, EVENT_TYPE.MSG_RECEIVED, respondedEvent.eventTypeDetails, respondedEvent.messageId, pgClient)
 
       // update the sending card with no response expected
-      const teamsMessageKey = 'teamsRespondedViaTwilio'
+      const teamsMessageKey = session.sessionRespondedVia === SERVICES.APP ? 'teamsRespondedViaApp' : 'teamsRespondedViaTwilio'
       const cardType = 'Update'
       const adaptiveCard = teamsHelpers.createAdaptiveCard(teamsMessageKey, cardType, client, device)
       if (!adaptiveCard) {
@@ -1177,6 +1178,11 @@ async function handleEvent(client, device, session, respondedEvent, message, dat
     }
 
     await handler(client, device, session, respondedEvent, message, data, pgClient)
+
+    if (client.signalEnabled) {
+      const updatedSession = await db.getSessionWithSessionId(session.sessionId, pgClient)
+      await signalOutbox.queueResponse(client, session, updatedSession, pgClient)
+    }
   } catch (error) {
     throw new Error(`handleEvent: ${error.message}`)
   }

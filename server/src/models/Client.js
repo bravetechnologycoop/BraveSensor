@@ -19,6 +19,7 @@ class Client {
     teamsId,
     teamsAlertChannelId,
     teamsVitalChannelId,
+    signalEnabled = false,
   ) {
     this.clientId = clientId
     this.displayName = displayName
@@ -39,6 +40,7 @@ class Client {
     this.teamsId = teamsId
     this.teamsAlertChannelId = teamsAlertChannelId
     this.teamsVitalChannelId = teamsVitalChannelId
+    this.signalEnabled = signalEnabled
   }
 }
 
