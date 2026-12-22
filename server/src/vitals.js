@@ -10,6 +10,7 @@ const { DateTime } = require('luxon')
 
 // In-house dependencies
 const helpers = require('./utils/helpers')
+const connexallHelpers = require('./utils/connexallHelpers')
 const twilioHelpers = require('./utils/twilioHelpers')
 const teamsHelpers = require('./utils/teamsHelpers')
 const db = require('./db/db')
@@ -137,11 +138,14 @@ async function handleDeviceDisconnectionVitals(device, client, currentDBTime, la
       // Determine target numbers in-tx (a config value); mirrors sendTwilioVital's skip check
       // so we don't record a notification when there is nowhere to send it.
       const phoneNumbers = [...new Set([...(client.vitalsPhoneNumbers || []), ...(client.responderPhoneNumbers || [])])]
-      if (phoneNumbers.length === 0) {
+      if (phoneNumbers.length === 0 && !client.connexallEnabled) {
         return []
       }
 
       // log the notification in-transaction; defer the sends until after commit
+      const connexallStatus =
+        notificationType === NOTIFICATION_TYPE.DEVICE_DISCONNECTED || notificationType === NOTIFICATION_TYPE.DOOR_DISCONNECTED ? 'Start' : null
+      const connexallSend = connexallStatus ? connexallHelpers.sendVital({ client, device, notificationType, status: connexallStatus }) : null
       await db.createNotification(device.deviceId, notificationType, pgClient)
 
       return [
@@ -158,6 +162,7 @@ async function handleDeviceDisconnectionVitals(device, client, currentDBTime, la
                 helpers.logError(`handleDeviceDisconnectionVitals: Teams notification failed for device ${device.deviceId}: ${teamsError.message}`)
               }
             }
+            if (connexallSend) await connexallSend.run()
           },
         },
       ]
@@ -280,6 +285,7 @@ async function handleVitalNotifications(
           twilioMessageKey: 'deviceReconnected',
           teamsMessageKey: 'teamsDeviceReconnected',
           notificationType: NOTIFICATION_TYPE.DEVICE_RECONNECTED,
+          connexallStatus: 'Resolved',
         })
       }
       // Only check door reconnection if device is connected (we don't want to mix device/door notifications)
@@ -290,9 +296,20 @@ async function handleVitalNotifications(
             twilioMessageKey: 'doorReconnected',
             teamsMessageKey: 'teamsDoorReconnected',
             notificationType: NOTIFICATION_TYPE.DOOR_RECONNECTED,
+            connexallStatus: 'Resolved',
           })
         }
       }
+    }
+
+    // Send a Connexall resolution when a low-battery condition clears. Brave's
+    // existing SMS/Teams notification flow does not send a corresponding recovery message.
+    if (previousVital && previousVital.doorLowBattery && !currDoorLowBattery) {
+      notifications.push({
+        notificationType: NOTIFICATION_TYPE.DOOR_LOW_BATTERY,
+        connexallStatus: 'Resolved',
+        connexallOnly: true,
+      })
     }
 
     // 2. Door Low Battery Notifications
@@ -308,6 +325,7 @@ async function handleVitalNotifications(
           twilioMessageKey: 'doorLowBattery',
           teamsMessageKey: 'teamsDoorLowBattery',
           notificationType: NOTIFICATION_TYPE.DOOR_LOW_BATTERY,
+          connexallStatus: lastDoorLowBatteryNotification ? null : 'Start',
         })
       }
     }
@@ -331,6 +349,21 @@ async function handleVitalNotifications(
         twilioMessageKey: 'doorInactivity',
         teamsMessageKey: 'teamsDoorInactivity',
         notificationType: NOTIFICATION_TYPE.DOOR_INACTIVITY,
+        connexallStatus: consecutiveOpenDoorHeartbeatCount === consecutiveOpenDoorHeartbeatThreshold ? 'Start' : null,
+      })
+    }
+
+    // Connexall receives the recovery when the door is no longer continuously open.
+    // Brave's existing reminder/follow-up notification behavior remains unchanged.
+    if (
+      previousVital &&
+      previousVital.consecutiveOpenDoorHeartbeatCount >= consecutiveOpenDoorHeartbeatThreshold &&
+      consecutiveOpenDoorHeartbeatCount < consecutiveOpenDoorHeartbeatThreshold
+    ) {
+      notifications.push({
+        notificationType: NOTIFICATION_TYPE.DOOR_INACTIVITY,
+        connexallStatus: 'Resolved',
+        connexallOnly: true,
       })
     }
     // Send all accumulated notifications
@@ -347,22 +380,30 @@ async function handleVitalNotifications(
     }
 
     const phoneNumbers = [...new Set([...(client.vitalsPhoneNumbers || []), ...(client.responderPhoneNumbers || [])])]
-    if (phoneNumbers.length === 0) {
+    if (phoneNumbers.length === 0 && !client.connexallEnabled) {
       return []
     }
 
     const deferredSends = []
     for (const notification of notifications) {
       // log the notification in-transaction; defer the sends until after commit
-      await db.createNotification(device.deviceId, notification.notificationType, pgClient)
+      const connexallSend = notification.connexallStatus
+        ? connexallHelpers.sendVital({ client, device, notificationType: notification.notificationType, status: notification.connexallStatus })
+        : null
+      if (!notification.connexallOnly) {
+        await db.createNotification(device.deviceId, notification.notificationType, pgClient)
+      }
 
       deferredSends.push({
-        describe: `vital ${notification.twilioMessageKey} for device ${device.deviceId}`,
+        describe: notification.connexallOnly
+          ? `Connexall ${notification.notificationType} recovery for device ${device.deviceId}`
+          : `vital ${notification.twilioMessageKey} for device ${device.deviceId}`,
         run: async () => {
-          await sendTwilioVital(client, device, notification.twilioMessageKey)
+          if (!notification.connexallOnly) await sendTwilioVital(client, device, notification.twilioMessageKey)
+          if (connexallSend) await connexallSend.run()
 
           // check and send if teams is configured
-          if (client.teamsId && client.teamsVitalChannelId) {
+          if (!notification.connexallOnly && client.teamsId && client.teamsVitalChannelId) {
             try {
               await sendTeamsVital(client, device, notification.teamsMessageKey)
             } catch (teamsError) {

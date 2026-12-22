@@ -12,6 +12,8 @@ const https = require('https')
 const helpers = require('./helpers')
 const vitals = require('../vitals')
 // const teamsHelpers = require('./teamsHelpers')
+const connexallHelpers = require('./connexallHelpers')
+const db = require('../db/db')
 
 const checkDisconnectionIntervalinSeconds = helpers.getEnvVar('CHECK_DEVICE_DISCONNECTION_INTERVAL')
 
@@ -46,6 +48,7 @@ function setupServer(app) {
 
   return server
 }
+connexallHelpers.startHeartbeat(() => db.getClients())
 
 module.exports = {
   setupServer,

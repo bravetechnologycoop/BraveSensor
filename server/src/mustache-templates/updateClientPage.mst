@@ -176,6 +176,13 @@
                 <div class="form-group row justify-content-start row-no-gutters">
                     <label for="project" class="col-sm-3 col-form-label">Project</label>
                     <div class="col-sm-5">
+                <div class="form-group row justify-content-start row-no-gutters">
+                    <label for="connexallUrl" class="col-sm-3 col-form-label">Connexall URL:</label>
+                    <div class="col-sm-5">
+                        <input type="url" class="form-control" name="connexallUrl" value="{{connexallUrl}}" placeholder="http://host:port/">
+                        <small id="connexallUrlHelp" class="form-text text-muted">Optional. Clear this field to disable Connexall delivery for this client.</small>
+                    </div>
+                </div>
                         <input type="text" class="form-control" name="project" placeholder="Project" value="{{project}}">
                     </div>
                 </div>

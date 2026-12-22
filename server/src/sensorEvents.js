@@ -11,6 +11,7 @@ const Validator = require('express-validator')
 const helpers = require('./utils/helpers')
 const twilioHelpers = require('./utils/twilioHelpers')
 const teamsHelpers = require('./utils/teamsHelpers')
+const connexallHelpers = require('./utils/connexallHelpers')
 const db = require('./db/db')
 const doorSensorPairing = require('./doorSensorPairing')
 const { EVENT_TYPE, SESSION_STATUS, SERVICES } = require('./enums/index')
@@ -18,6 +19,36 @@ const { EVENT_TYPE, SESSION_STATUS, SERVICES } = require('./enums/index')
 const particleWebhookAPIKey = helpers.getEnvVar('PARTICLE_WEBHOOK_API_KEY')
 const stillnessReminderinSeconds = helpers.getEnvVar('STILLNESS_ALERT_REMINDER')
 const canonicalDoorSensorIdRegex = /^[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2}$/
+
+function getAlertSubtypeFromEvent(event) {
+  if (!event) return null
+  if (event.eventType === EVENT_TYPE.DURATION_ALERT || /duration/i.test(event.eventTypeDetails || '')) return 'Duration Alert'
+  if (event.eventType === EVENT_TYPE.STILLNESS_ALERT || /stillness/i.test(event.eventTypeDetails || '')) return 'Stillness Alert'
+  return null
+}
+
+function sendConnexallResolution(client, device, session) {
+  if (!client || !client.connexallEnabled || !device || !session) return null
+  return {
+    describe: `Connexall Resolved alert for session ${session.sessionId}`,
+    run: async () => {
+      const [events, teamsEvents] = await Promise.all([db.getEventsForSession(session.sessionId), db.getTeamsEventsForSession(session.sessionId)])
+      const latestEvent = [...events, ...teamsEvents].sort((a, b) => new Date(b.eventSentAt) - new Date(a.eventSentAt))[0]
+      const subtype = getAlertSubtypeFromEvent(latestEvent)
+      if (!subtype) return
+      await connexallHelpers.sendPayload(
+        connexallHelpers.buildPayload({
+          displayName: device.displayName,
+          type: 'Alert',
+          subtype,
+          sessionId: session.sessionId,
+          status: 'Resolved',
+          body: `Alert resolved for ${device.displayName}.`,
+        }),
+      )
+    },
+  }
+}
 
 // ----------------------------------------------------------------------------------------------------------------------------
 
@@ -419,7 +450,7 @@ async function handleExistingSession(client, device, eventType, eventData, lates
         throw new Error(`Failed to update session ${latestSession.sessionId}`)
       }
 
-      return []
+      return [sendConnexallResolution(client, device, latestSession)].filter(Boolean)
     }
     if (!messageKeys) {
       return []
@@ -433,7 +464,7 @@ async function handleExistingSession(client, device, eventType, eventData, lates
       if (!updatedSession) {
         throw new Error(`Failed to update session ${latestSession.sessionId}`)
       }
-      return []
+      return [sendConnexallResolution(client, device, latestSession)].filter(Boolean)
     }
 
     // if the session is in progress, then send the message via the selected service
@@ -451,6 +482,10 @@ async function handleExistingSession(client, device, eventType, eventData, lates
       )
     } else if (latestSession.sessionRespondedVia === SERVICES.TEAMS) {
       deferredSends = [sendTeamsAlertForSession(latestSession, eventType, eventData, teamsMessageKey, client, device)].filter(Boolean)
+    }
+
+    if (eventType !== EVENT_TYPE.DOOR_OPENED) {
+      deferredSends.push(connexallHelpers.sendAlert({ client, device, session: latestSession, eventType }))
     }
 
     // update the session
@@ -474,6 +509,9 @@ async function handleExistingSession(client, device, eventType, eventData, lates
       if (!updatedSession) {
         throw new Error(`Failed to update session ${latestSession.sessionId}`)
       }
+    }
+    if (eventType === EVENT_TYPE.DOOR_OPENED && !latestSession.doorOpened) {
+      deferredSends.push(sendConnexallResolution(client, device, latestSession))
     }
 
     // if we sent a stillness alert was sent, then schedule stillness reminders and fallbacks
@@ -532,6 +570,7 @@ async function handleNewSession(client, device, eventType, eventData, pgClient) 
     const deferredSends = [
       await sendTwilioAlertForSession(newSession, eventType, eventData, twilioMessageKey, client, device, pgClient),
       sendTeamsAlertForSession(newSession, eventType, eventData, teamsMessageKey, client, device),
+      connexallHelpers.sendAlert({ client, device, session: newSession, eventType }),
     ].filter(Boolean)
 
     // if we sent a stillness alert was sent, then schedule stillness reminders and fallbacks

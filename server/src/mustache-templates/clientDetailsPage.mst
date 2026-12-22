@@ -41,6 +41,7 @@
                     <p><strong>Teams Id:</strong> <span>{{#teamsId}}{{teamsId}}{{/teamsId}}{{^teamsId}}N/A{{/teamsId}}</span></p>
                     <p><strong>Teams Alerts Channel Id:</strong> <span>{{#teamsAlertChannelId}}{{teamsAlertChannelId}}{{/teamsAlertChannelId}}{{^teamsAlertChannelId}}N/A{{/teamsAlertChannelId}}</span></p>
                     <p><strong>Teams Vitals Channel Id:</strong> <span>{{#teamsVitalChannelId}}{{teamsVitalChannelId}}{{/teamsVitalChannelId}}{{^teamsVitalChannelId}}N/A{{/teamsVitalChannelId}}</span></p>
+                    <p><strong>Connexall URL:</strong> <span>{{#connexallUrl}}{{connexallUrl}}{{/connexallUrl}}{{^connexallUrl}}N/A{{/connexallUrl}}</span></p>
                 </div>
                 <br>
 

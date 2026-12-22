@@ -19,6 +19,7 @@ class Client {
     teamsId,
     teamsAlertChannelId,
     teamsVitalChannelId,
+    connexallUrl,
   ) {
     this.clientId = clientId
     this.displayName = displayName
@@ -39,6 +40,8 @@ class Client {
     this.teamsId = teamsId
     this.teamsAlertChannelId = teamsAlertChannelId
     this.teamsVitalChannelId = teamsVitalChannelId
+    this.connexallUrl = connexallUrl
+    this.connexallEnabled = Boolean(connexallUrl)
   }
 }
 

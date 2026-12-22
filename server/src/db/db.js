@@ -93,6 +93,7 @@ function createClientFromRow(r) {
     r.teams_id,
     r.teams_alert_channel_id,
     r.teams_vital_channel_id,
+    r.connexall_url,
   )
 }
 
@@ -424,6 +425,7 @@ async function createClient(
   teamsAlertChannelId,
   teamsVitalChannelId,
   pgClient,
+  connexallUrl,
 ) {
   try {
     const queryText = `
@@ -443,9 +445,10 @@ async function createClient(
         stillness_survey_followup_delay,
         teams_id,
         teams_alert_channel_id,
-        teams_vital_channel_id
+        teams_vital_channel_id,
+        connexall_url
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       RETURNING *
     `
     const queryParams = [
@@ -465,6 +468,7 @@ async function createClient(
       teamsId,
       teamsAlertChannelId,
       teamsVitalChannelId,
+      connexallUrl,
     ]
 
     const results = await helpers.runQuery('createClient', queryText, queryParams, pool, pgClient)
@@ -499,6 +503,7 @@ async function updateClient(
   teamsAlertChannelId,
   teamsVitalChannelId,
   pgClient,
+  connexallUrl,
 ) {
   try {
     const queryText = `
@@ -519,7 +524,8 @@ async function updateClient(
         stillness_survey_followup_delay = $14,
         teams_id = $15,
         teams_alert_channel_id = $16,
-        teams_vital_channel_id = $17
+        teams_vital_channel_id = $17,
+        connexall_url = $18
       WHERE client_id = $1
       RETURNING *
     `
@@ -541,6 +547,7 @@ async function updateClient(
       teamsId,
       teamsAlertChannelId,
       teamsVitalChannelId,
+      connexallUrl,
     ]
 
     const results = await helpers.runQuery('updateClient', queryText, queryParams, pool, pgClient)

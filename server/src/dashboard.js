@@ -525,6 +525,10 @@ const validateNewClient = [
     'teamsAlertChannelId',
     'teamsVitalChannelId',
   ]).trim(),
+  Validator.body('connexallUrl')
+    .trim()
+    .optional({ checkFalsy: true })
+    .isURL({ protocols: ['http', 'https'], require_protocol: true }),
   Validator.body(['country', 'countrySubdivision', 'buildingType', 'city', 'postalCode', 'funder', 'project', 'organization'])
     .trim()
     .optional({ nullable: true }),
@@ -562,6 +566,7 @@ async function submitNewClient(req, res) {
         data.fallbackPhoneNumbers && data.fallbackPhoneNumbers.trim() !== '' ? data.fallbackPhoneNumbers.split(',').map(phone => phone.trim()) : []
       const surveyCategories =
         data.surveyCategories && data.surveyCategories.trim() !== '' ? data.surveyCategories.split(',').map(category => category.trim()) : []
+      const connexallUrl = data.connexallUrl && data.connexallUrl.trim() !== '' ? data.connexallUrl.trim() : null
 
       // default values for new clients created using dashboard
       const isDisplayed = true
@@ -588,6 +593,8 @@ async function submitNewClient(req, res) {
         data.teamsId,
         data.teamsAlertChannelId,
         data.teamsVitalChannelId,
+        undefined,
+        connexallUrl,
       )
 
       if (!newClient) {
@@ -644,6 +651,10 @@ const validateUpdateClient = [
   Validator.body(['country', 'countrySubdivision', 'buildingType', 'city', 'postalCode', 'funder', 'project', 'organization'])
     .trim()
     .optional({ nullable: true }),
+  Validator.body('connexallUrl')
+    .trim()
+    .optional({ checkFalsy: true })
+    .isURL({ protocols: ['http', 'https'], require_protocol: true }),
 ]
 
 async function submitUpdateClient(req, res) {
@@ -678,6 +689,7 @@ async function submitUpdateClient(req, res) {
       const surveyCategories =
         data.surveyCategories && data.surveyCategories.trim() !== '' ? data.surveyCategories.split(',').map(category => category.trim()) : []
 
+      const connexallUrl = data.connexallUrl && data.connexallUrl.trim() !== '' ? data.connexallUrl.trim() : null
       let firstDeviceLiveAt = data.firstDeviceLiveAt
       if (!firstDeviceLiveAt || firstDeviceLiveAt.trim() === '') {
         try {
@@ -721,8 +733,9 @@ async function submitUpdateClient(req, res) {
         teamsId,
         teamsAlertChannelId,
         teamsVitalChannelId,
+        undefined,
+        connexallUrl,
       )
-
       await db.updateClientExtension(
         clientId,
         data.country || null,
