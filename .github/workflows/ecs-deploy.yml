@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   DeployECS:
+    if: ${{ inputs.sdlc == 'production' }}
     environment: ${{ inputs.sdlc }}
     runs-on: ubuntu-latest
     steps:
@@ -77,3 +78,85 @@ jobs:
 
           echo "Waiting for ECS services deployment to complete"
           aws ecs wait services-stable --region "${{ secrets.aws_region }}" --cluster "brave-devices-${{ inputs.sdlc }}-cluster" --services "brave-devices-${{ inputs.sdlc }}-api"
+
+  DeployNonProdEC2:
+    if: ${{ inputs.sdlc == 'development' || inputs.sdlc == 'staging' }}
+    environment: ${{ inputs.sdlc }}
+    runs-on: ubuntu-latest
+    env:
+      NONPROD_INSTANCE_ID: i-08070f3c92a24e435
+      SDLC: ${{ inputs.sdlc }}
+      COMMIT_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Configure AWS Credentials (Shared Non-Prod Host Account)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::644713096970:role/github_app_deployments
+          role-session-name: GitHub_NonProd_Deploy_${{ inputs.commit_sha }}
+          aws-region: ${{ secrets.aws_region }}
+
+      - name: Deploy via SSM to Shared Non-Prod EC2 Host
+        run: |
+          set -euo pipefail
+          if [[ ! "$SDLC" =~ ^(development|staging)$ ]]; then
+            echo "Invalid SDLC: $SDLC" >&2
+            exit 1
+          fi
+          if [[ ! "$COMMIT_SHA" =~ ^[a-f0-9]{7,40}$ ]]; then
+            echo "Invalid COMMIT_SHA: $COMMIT_SHA" >&2
+            exit 1
+          fi
+
+          PARAMS=$(jq -nc --arg cmd "/opt/sensors-nonprod/deploy.sh ${SDLC} ${COMMIT_SHA}" '{commands: [$cmd]}')
+          CMD_ID=$(aws ssm send-command \
+            --region "${{ secrets.aws_region }}" \
+            --instance-ids "$NONPROD_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy BraveSensor ${SDLC} ${COMMIT_SHA}" \
+            --parameters "$PARAMS" \
+            --query "Command.CommandId" \
+            --output text)
+          echo "Dispatched SSM command: $CMD_ID"
+
+          for i in $(seq 1 90); do
+            sleep 3
+            OUT=$(aws ssm get-command-invocation \
+              --region "${{ secrets.aws_region }}" \
+              --command-id "$CMD_ID" \
+              --instance-id "$NONPROD_INSTANCE_ID" 2>/dev/null || true)
+            STATUS=$(echo "$OUT" | jq -r '.Status // ""')
+            case "$STATUS" in
+              Success)
+                echo "$OUT" | jq -r '.StandardOutputContent'
+                STDERR=$(echo "$OUT" | jq -r '.StandardErrorContent')
+                if [[ -n "$STDERR" ]]; then
+                  echo "--- stderr ---"
+                  echo "$STDERR"
+                fi
+                exit 0
+                ;;
+              Failed|TimedOut|Cancelled|Cancelling)
+                echo "SSM command ended with status: $STATUS" >&2
+                echo "$OUT" | jq -r '.StandardOutputContent'
+                echo "$OUT" | jq -r '.StandardErrorContent' >&2
+                exit 1
+                ;;
+            esac
+          done
+          echo "Timed out waiting for SSM command $CMD_ID" >&2
+          exit 1
+
+      - name: Verify Public HTTPS /login Health Check
+        run: |
+          set -euo pipefail
+          URL="https://api.${SDLC}.bravecoopservices.com/login"
+          for i in $(seq 1 12); do
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" "$URL" || echo "000")
+            echo "Attempt $i: $URL -> HTTP $CODE"
+            if [[ "$CODE" == "200" ]]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed for $URL" >&2
+          exit 1
