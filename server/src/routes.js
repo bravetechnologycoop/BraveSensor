@@ -13,6 +13,7 @@ const sensorEvents = require('./sensorEvents')
 const twilioEvents = require('./twilioEvents')
 const teamsEvents = require('./teamsEvents')
 const signalEvents = require('./signalEvents')
+const signalDevices = require('./signalDevices')
 const portalApi = require('./portalApi')
 const troubleshooting = require('./troubleshooting')
 const system = require('./system')
@@ -58,6 +59,8 @@ function configureRoutes(app) {
   app.post('/twilio/status', twilioEvents.validateTwilioStatusCallback, twilioEvents.handleTwilioStatusCallback)
   app.post('/alert/teams', teamsEvents.validateTeamsEvent, teamsEvents.handleTeamsEvent)
   app.post('/api/signal/responses', signalEvents.authorize, signalEvents.handleSignalResponse)
+  app.post('/api/signal/devices', signalEvents.authorize, signalDevices.handleListDevices)
+  app.post('/api/signal/tuning', signalEvents.authorize, signalDevices.handleTuning)
   app.post('/api/heartbeat', vitals.validateHeartbeat, vitals.handleHeartbeat)
 
   app.get(

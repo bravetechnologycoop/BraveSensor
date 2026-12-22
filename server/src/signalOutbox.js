@@ -29,6 +29,7 @@ async function queueAlert(client, device, sessionId, eventType, eventData, pgCli
       type: 'alert',
       kind: eventType === EVENT_TYPE.STILLNESS_ALERT ? 'stillness' : 'duration',
       room: device.displayName,
+      deviceId: device.deviceId,
       occupiedMinutes: Math.round(eventData.occupancyDuration || 0),
       outcomes: client.surveyCategories,
     },
