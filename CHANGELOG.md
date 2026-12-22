@@ -12,6 +12,7 @@ the code was deployed.
 ## [Unreleased]
  - Alerts can go to the Brave Signal app, per client. Off by default.
  - A door opening is now recorded for clients with no SMS or Teams alerts
+ - Upgrade to Node.js 24.22.1
 
 
 ## [12.3.4] - 2026-11-04
