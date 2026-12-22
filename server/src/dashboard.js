@@ -641,6 +641,7 @@ const validateUpdateClient = [
     'teamsAlertChannelId',
     'teamsVitalChannelId',
   ]).trim(),
+  Validator.body('signalEnabled').optional().isIn(['true', 'false']),
   Validator.body(['country', 'countrySubdivision', 'buildingType', 'city', 'postalCode', 'funder', 'project', 'organization'])
     .trim()
     .optional({ nullable: true }),
@@ -722,6 +723,10 @@ async function submitUpdateClient(req, res) {
         teamsAlertChannelId,
         teamsVitalChannelId,
       )
+
+      if (data.signalEnabled !== undefined) {
+        await db.updateClientSignalEnabled(clientId, data.signalEnabled === 'true')
+      }
 
       await db.updateClientExtension(
         clientId,

@@ -47,6 +47,7 @@
 
   "noResponseExpected": "Respuesta no válida - no se espera respuesta.",
   "invalidResponseTryAgain": "Respuesta no válida, inténtalo de nuevo.",
+  "respondedViaApp": "Otro respondedor está atendiendo esta alerta en la aplicación Brave Signal. No es necesario que respondas a este mensaje.",
   "nonAttendingResponderConfirmation": "Otro respondedor está atendiendo esta alerta. No es necesario que respondas a este mensaje.",
   "reportIssue": "Puede comunicarse con nosotros en:\nTeléfono: +18338332100\nCorreo electrónico: clientsupport@brave.coop\n¡Gracias!",
   "thankYou": "Gracias, el monitoreo se pausará hasta la siguiente entrada.",

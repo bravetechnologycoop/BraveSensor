@@ -255,6 +255,9 @@ function getCardTitle(messageKey, cardType) {
     case 'teamsRespondedViaTwilio':
       cardTitle = 'Alert Handled via SMS'
       break
+    case 'teamsRespondedViaApp':
+      cardTitle = 'Alert Handled in the Brave Signal App'
+      break
 
     // Vital Messages
     case 'teamsDoorLowBattery':
@@ -379,6 +382,9 @@ function getCardBody(messageKey, device, client, messageData = {}) {
       break
     case 'teamsRespondedViaTwilio':
       cardBody = `Another responder is attending to this alert via Twilio.`
+      break
+    case 'teamsRespondedViaApp':
+      cardBody = `Another responder is attending to this alert in the Brave Signal app.`
       break
     case 'teamsThankYou':
       cardBody = `Thank you, monitoring will be paused until the next entry.`

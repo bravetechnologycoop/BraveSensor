@@ -11,12 +11,16 @@ const https = require('https')
 // In-house dependencies
 const helpers = require('./helpers')
 const vitals = require('../vitals')
+const signalOutbox = require('../signalOutbox')
 // const teamsHelpers = require('./teamsHelpers')
 
 const checkDisconnectionIntervalinSeconds = helpers.getEnvVar('CHECK_DEVICE_DISCONNECTION_INTERVAL')
 
 function setupServer(app) {
   let server
+
+  // resend anything Brave Signal hasn't received, including from before a restart
+  signalOutbox.startSweeping()
 
   if (helpers.isTestEnvironment()) {
     server = app.listen(8000)

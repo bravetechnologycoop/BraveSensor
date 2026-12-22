@@ -13,6 +13,7 @@ const twilioHelpers = require('./utils/twilioHelpers')
 const teamsHelpers = require('./utils/teamsHelpers')
 const db = require('./db/db')
 const doorSensorPairing = require('./doorSensorPairing')
+const signalOutbox = require('./signalOutbox')
 const { EVENT_TYPE, SESSION_STATUS, SERVICES } = require('./enums/index')
 
 const particleWebhookAPIKey = helpers.getEnvVar('PARTICLE_WEBHOOK_API_KEY')
@@ -335,7 +336,7 @@ function sendTeamsAlertForSession(session, eventType, eventData, teamsMessageKey
   }
 }
 
-async function getMessageKeysForExistingSession(eventType, latestSession, pgClient) {
+async function getMessageKeysForExistingSession(client, eventType, latestSession, pgClient) {
   try {
     switch (eventType) {
       case EVENT_TYPE.DURATION_ALERT:
@@ -349,6 +350,9 @@ async function getMessageKeysForExistingSession(eventType, latestSession, pgClie
           teamsMessageKey: 'teamsStillnessAlert',
         }
       case EVENT_TYPE.DOOR_OPENED: {
+        // The responder finishes in the app, so there is no survey to send
+        if (latestSession.sessionRespondedVia === SERVICES.APP) return null
+
         let latestEvent
         if (latestSession.sessionRespondedVia === SERVICES.TEAMS) {
           latestEvent = await db.getLatestRespondableTeamsEvent(latestSession.sessionId, pgClient)
@@ -360,6 +364,9 @@ async function getMessageKeysForExistingSession(eventType, latestSession, pgClie
             latestEvent = await db.getLatestRespondableTeamsEvent(latestSession.sessionId, pgClient)
           }
         }
+
+        // App-only clients have no SMS or Teams events
+        if (!latestEvent && client.signalEnabled) return null
 
         if (!latestEvent || !latestEvent.eventTypeDetails) {
           throw new Error(`No latest event found for session ID: ${latestSession.sessionId}`)
@@ -408,7 +415,13 @@ async function getMessageKeysForExistingSession(eventType, latestSession, pgClie
 
 async function handleExistingSession(client, device, eventType, eventData, latestSession, pgClient) {
   try {
-    const messageKeys = await getMessageKeysForExistingSession(eventType, latestSession, pgClient)
+    if (eventType === EVENT_TYPE.DOOR_OPENED) {
+      await signalOutbox.queueDoorOpened(client, latestSession.sessionId, pgClient)
+    } else if (!latestSession.sessionRespondedVia || latestSession.sessionRespondedVia === SERVICES.APP) {
+      await signalOutbox.queueAlert(client, device, latestSession.sessionId, eventType, eventData, pgClient)
+    }
+
+    const messageKeys = await getMessageKeysForExistingSession(client, eventType, latestSession, pgClient)
 
     // If messageKey is null, only update door opened status for DOOR_OPENED events and exit
     // For other event types, do nothing
@@ -527,6 +540,8 @@ async function handleNewSession(client, device, eventType, eventData, pgClient) 
       throw new Error(`Failed to create a new session`)
     }
 
+    await signalOutbox.queueAlert(client, device, newSession.sessionId, eventType, eventData, pgClient)
+
     // build initial alerts: Twilio event rows are written in-tx by the builders;
     // the network sends are deferred and flushed after commit (no pg client held)
     const deferredSends = [
@@ -607,7 +622,7 @@ async function processSensorEvent(client, device, eventType, eventData) {
 
   // Sends were deferred to here so no pg client is held during the (possibly slow) network calls.
   // Only reached on a successful commit; flush never throws.
-  await helpers.flushDeferredSends(deferredSends)
+  await Promise.all([helpers.flushDeferredSends(deferredSends), signalOutbox.flush()])
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------

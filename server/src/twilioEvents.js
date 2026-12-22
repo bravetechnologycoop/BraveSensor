@@ -11,6 +11,7 @@ const twilio = require('twilio')
 // In-house dependencies
 const helpers = require('./utils/helpers')
 const eventHandlers = require('./eventHandlers')
+const signalOutbox = require('./signalOutbox')
 const db = require('./db/db')
 const { SERVICES } = require('./enums/index')
 
@@ -82,6 +83,8 @@ async function processTwilioEvent(responderPhoneNumber, deviceTwilioNumber, mess
     await eventHandlers.handleEvent(client, device, session, respondedEvent, message, data, pgClient)
 
     await db.commitTransaction(pgClient)
+    pgClient = null // committed - the catch must not roll back
+    await signalOutbox.flush()
   } catch (error) {
     if (pgClient) {
       try {

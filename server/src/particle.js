@@ -78,7 +78,31 @@ async function stageDoorId(particleDeviceId, doorSensorId) {
   }
 }
 
+// Calls a function in the sensor's firmware and returns what the firmware answered
+async function callFunction(particleDeviceId, name, argument) {
+  const response = await particleApi.callFunction({
+    deviceId: particleDeviceId,
+    name,
+    argument,
+    product: productId,
+    auth: particleAccessToken,
+  })
+  return response.body.return_value
+}
+
+// Streams the readings a sensor publishes while Toggle_Debug_Publish is on
+async function openReadings(particleDeviceId) {
+  return particleApi.getEventStream({
+    deviceId: particleDeviceId,
+    name: 'Debug Message',
+    product: productId,
+    auth: particleAccessToken,
+  })
+}
+
 module.exports = {
+  callFunction,
+  openReadings,
   resetMonitoring,
   resetStateToZero,
   stageDoorId,
