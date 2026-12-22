@@ -232,8 +232,10 @@ describe('Brave Signal integration', () => {
     it('should close the alert in the app when the responder finishes by text', async () => {
       await this.text('ok')
       await helpers.sleep(500) // the survey is sent after the response is committed
+      await sensorSends('Door Opened')
       await this.text('0')
-      expect(this.received[2]).to.include({ type: 'closed', outcome: 'Overdose Event' })
+      expect(this.received.map(event => event.type)).to.deep.equal(['alert', 'responded', 'door_opened', 'closed'])
+      expect(this.received[3].outcome).to.equal('Overdose Event')
     })
 
     it('should tell the app when someone answers by text, and refuse a later app response', async () => {
