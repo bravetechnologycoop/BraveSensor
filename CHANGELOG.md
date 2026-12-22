@@ -10,6 +10,7 @@ was committed to the `production` branch. This is not necessarily the date that
 the code was deployed.
 
 ## [Unreleased]
+ - Upgrade to Node.js 24.22.1
 
 
 ## [12.3.4] - 2026-11-04
