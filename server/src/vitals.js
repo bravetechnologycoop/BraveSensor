@@ -14,6 +14,7 @@ const twilioHelpers = require('./utils/twilioHelpers')
 const teamsHelpers = require('./utils/teamsHelpers')
 const db = require('./db/db')
 const doorListening = require('./doorListening')
+const fleetOutage = require('./fleetOutage')
 const { NOTIFICATION_TYPE } = require('./enums/index')
 
 const particleWebhookAPIKey = helpers.getEnvVar('PARTICLE_WEBHOOK_API_KEY')
@@ -100,6 +101,11 @@ async function handleDeviceDisconnectionVitals(device, client, currentDBTime, la
     // determine if this is a initial disconnection alert
     const isInitialDeviceAlert = deviceDisconnected && !isDeviceNotification
     const isInitialDoorAlert = doorDisconnected && !isDoorNotification && !deviceDisconnected
+
+    // hold notices for silence that is ours, not the client's. A door contact cannot be heard through a silent sensor either.
+    if ((deviceDisconnected || doorDisconnected) && fleetOutage.shouldHoldNotice(latestVital.createdAt, currentDBTime)) {
+      return []
+    }
 
     // check for reminder
     const timeSinceNotification = latestConnectionNotification
@@ -208,6 +214,13 @@ async function checkDeviceDisconnectionVitals() {
       acc[notification.deviceId] = notification
       return acc
     }, {})
+
+    fleetOutage.update(
+      devicesWithClients
+        .filter(({ device }) => vitalsMap[device.deviceId])
+        .map(({ device, client }) => ({ clientId: client.clientId, lastHeartbeatAt: vitalsMap[device.deviceId].createdAt })),
+      currentDBTime,
+    )
 
     // Process devices in parallel with all data available
     const perDeviceSends = await Promise.all(
