@@ -11,6 +11,7 @@ the code was deployed.
 
 ## [Unreleased]
  - Door contacts are no longer reported disconnected until the sensor has been listening for them for 30 minutes, so a healthy contact is not flagged right after an outage.
+ - When a large part of the fleet goes silent at once (an outage on our end or a provider's), disconnection notices are held until it has lasted 30 minutes, and sensors get time to check in after it ends.
 
 
 ## [12.3.4] - 2026-11-04
