@@ -49,6 +49,13 @@ async function sendTeamsVital(client, device, teamsMessageKey) {
   }
 }
 
+// A vital notice is recorded and sent if it can be texted, posted to a Teams vital channel, or both.
+// Without either there is nowhere to send it, so it is not recorded.
+function hasVitalDestination(client) {
+  const hasPhoneNumbers = (client.vitalsPhoneNumbers || []).length > 0 || (client.responderPhoneNumbers || []).length > 0
+  return hasPhoneNumbers || Boolean(client.teamsId && client.teamsVitalChannelId)
+}
+
 async function sendTwilioVital(client, device, twilioMessageKey) {
   try {
     const textMessage = helpers.translateMessageKeyToMessage(twilioMessageKey, client, device)
@@ -137,10 +144,7 @@ async function handleDeviceDisconnectionVitals(device, client, currentDBTime, la
     }
 
     if (notificationType && twilioMessageKey && teamsMessageKey) {
-      // Determine target numbers in-tx (a config value); mirrors sendTwilioVital's skip check
-      // so we don't record a notification when there is nowhere to send it.
-      const phoneNumbers = [...new Set([...(client.vitalsPhoneNumbers || []), ...(client.responderPhoneNumbers || [])])]
-      if (phoneNumbers.length === 0) {
+      if (!hasVitalDestination(client)) {
         return []
       }
 
@@ -341,7 +345,7 @@ async function handleVitalNotifications(
       return []
     }
 
-    // Time window and configured phone numbers are constant for this device call, so evaluate
+    // Time window and configured destinations are constant for this device call, so evaluate
     // them once up front. This preserves the original behavior, where the first notification
     // failing either check exited the whole loop (no notifications sent or recorded).
     if (!helpers.isWithinTimeWindow(vitalsStartTime, vitalsEndTime)) {
@@ -349,8 +353,7 @@ async function handleVitalNotifications(
       return []
     }
 
-    const phoneNumbers = [...new Set([...(client.vitalsPhoneNumbers || []), ...(client.responderPhoneNumbers || [])])]
-    if (phoneNumbers.length === 0) {
+    if (!hasVitalDestination(client)) {
       return []
     }
 
