@@ -10,6 +10,7 @@ was committed to the `production` branch. This is not necessarily the date that
 the code was deployed.
 
 ## [Unreleased]
+ - Door contacts are no longer reported disconnected until the sensor has been listening for them for 30 minutes, so a healthy contact is not flagged right after an outage.
 
 
 ## [12.3.4] - 2026-11-04

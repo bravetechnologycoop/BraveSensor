@@ -13,6 +13,7 @@ const helpers = require('./utils/helpers')
 const twilioHelpers = require('./utils/twilioHelpers')
 const teamsHelpers = require('./utils/teamsHelpers')
 const db = require('./db/db')
+const doorListening = require('./doorListening')
 const { NOTIFICATION_TYPE } = require('./enums/index')
 
 const particleWebhookAPIKey = helpers.getEnvVar('PARTICLE_WEBHOOK_API_KEY')
@@ -82,7 +83,9 @@ async function handleDeviceDisconnectionVitals(device, client, currentDBTime, la
 
     // based on the last seen vital and door contact times, determine disconnection
     const deviceDisconnected = timeSinceLastVital > deviceDisconnectionThreshold
-    const doorDisconnected = timeSinceLastDoorContact > doorDisconnectionThreshold
+    // the door contact is only disconnected if the sensor has also been listening for it and not heard it
+    const listenedForDoor = doorListening.hasListenedForDoor(device.deviceId, latestVital, deviceDisconnectionThreshold, doorDisconnectionThreshold)
+    const doorDisconnected = timeSinceLastDoorContact > doorDisconnectionThreshold && listenedForDoor
 
     // check if the latest notification for type of disconnection
     const isDeviceNotification =
