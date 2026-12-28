@@ -33,19 +33,22 @@ function sendConnexallResolution(client, device, session) {
     describe: `Connexall Resolved alert for session ${session.sessionId}`,
     run: async () => {
       const [events, teamsEvents] = await Promise.all([db.getEventsForSession(session.sessionId), db.getTeamsEventsForSession(session.sessionId)])
-      const latestEvent = [...events, ...teamsEvents].sort((a, b) => new Date(b.eventSentAt) - new Date(a.eventSentAt))[0]
-      const subtype = getAlertSubtypeFromEvent(latestEvent)
-      if (!subtype) return
-      await connexallHelpers.sendPayload(
-        connexallHelpers.buildPayload({
-          displayName: device.displayName,
-          type: 'Alert',
-          subtype,
-          sessionId: session.sessionId,
-          status: 'Resolved',
-          body: `Alert resolved for ${device.displayName}.`,
-        }),
-        { url: client.connexallUrl },
+      // Resolve every activated subtype, once per invocation, across both channels.
+      const subtypes = [...new Set([...events, ...teamsEvents].map(getAlertSubtypeFromEvent).filter(Boolean))]
+      await Promise.all(
+        subtypes.map(subtype =>
+          connexallHelpers.sendPayload(
+            connexallHelpers.buildPayload({
+              displayName: device.displayName,
+              type: 'Alert',
+              subtype,
+              sessionId: session.sessionId,
+              status: 'Resolved',
+              body: `Alert resolved for ${device.displayName}.`,
+            }),
+            { url: client.connexallUrl },
+          ),
+        ),
       )
     },
   }
