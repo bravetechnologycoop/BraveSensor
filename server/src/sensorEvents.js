@@ -45,6 +45,7 @@ function sendConnexallResolution(client, device, session) {
           status: 'Resolved',
           body: `Alert resolved for ${device.displayName}.`,
         }),
+        { url: client.connexallUrl },
       )
     },
   }
