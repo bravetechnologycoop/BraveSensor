@@ -357,7 +357,7 @@ async function handleVitalNotifications(
     // Brave's existing reminder/follow-up notification behavior remains unchanged.
     if (
       previousVital &&
-      previousVital.consecutiveOpenDoorHeartbeatCount >= consecutiveOpenDoorHeartbeatThreshold &&
+      previousVital.consecutiveOpenDoorCount >= consecutiveOpenDoorHeartbeatThreshold &&
       consecutiveOpenDoorHeartbeatCount < consecutiveOpenDoorHeartbeatThreshold
     ) {
       notifications.push({
