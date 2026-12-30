@@ -371,12 +371,16 @@ async function handleVitalNotifications(
       return []
     }
 
-    // Time window and configured phone numbers are constant for this device call, so evaluate
-    // them once up front. This preserves the original behavior, where the first notification
-    // failing either check exited the whole loop (no notifications sent or recorded).
+    // Outside the window, only Connexall recoveries may be sent. Do not record
+    // SMS/Teams notifications that were not sent or change their existing schedule.
     if (!helpers.isWithinTimeWindow(vitalsStartTime, vitalsEndTime)) {
-      helpers.log(`Notifications skipped for device ${device.deviceId} due to being outside the time window (${vitalsStartTime} - ${vitalsEndTime})`)
-      return []
+      helpers.log(
+        `Scheduled vital notifications skipped for device ${device.deviceId}; Connexall recoveries remain eligible outside the time window (${vitalsStartTime} - ${vitalsEndTime})`,
+      )
+      return notifications
+        .filter(notification => notification.connexallStatus === 'Resolved')
+        .map(notification => connexallHelpers.sendVital({ client, device, notificationType: notification.notificationType, status: 'Resolved' }))
+        .filter(Boolean)
     }
 
     const phoneNumbers = [...new Set([...(client.vitalsPhoneNumbers || []), ...(client.responderPhoneNumbers || [])])]
